@@ -338,7 +338,7 @@ const importUgif41Json = async (importData) => {
         result: new Map(),
         time: Date.now(),
         typeMap: getItemTypeNameMap(accountData.lang),
-        uid: accountData.uid,
+        uid: String(accountData.uid),
         lang: accountData.lang
       }
       gachaData.typeMap.forEach((_, k) => gachaData.result.set(k, []))
