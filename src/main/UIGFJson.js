@@ -68,22 +68,23 @@ const itemIdDictFileName = 'item-id-dict.json'
 // acquire dictionary based on give language
 const fetchItemIdDict = async () => {
   // fetch item id dicts from api.uigf.org
-  let response = await fetch(`https://api.uigf.org/dict/genshin/all.json`)
-  let responseJson = await response.json()
+  const response = await fetch(`https://api.uigf.org/dict/genshin/all.json`)
   if (response.status === 200) { // successfully fetched all.json
+    const responseJson = await response.json()
     Object.entries(responseJson).forEach(([lang, dict]) => {
       itemIdDict.set(lang, new Map(Object.entries(dict).map(([name, id]) => [name, String(id)])))
     })
   } else { // all.json failed, attempting to fetch individual languages
-    console.error(`All dict fetch failed: HTTP ${response.status}: ` + (responseJson.detail || 'unknown error'))
+    console.error(`All dict fetch failed: HTTP ${response.status}`)
     for (const [_, lang] of uigfLangMap) {
-      response = await fetch(`https://api.uigf.org/dict/genshin/${lang}.json`)
-      const responseText = await response.text().catch((e) => console.error(e))
-      responseJson = JSON.parse(responseText)
-      if (response.status !== 200) {
-        console.error(`${lang} dict fetch failed: HTTP ${response.status}: ` + (responseJson.detail || 'unknown error'))
+      const langResponse = await fetch(`https://api.uigf.org/dict/genshin/${lang}.json`)
+      if (langResponse.status !== 200) {
+        console.error(`${lang} dict fetch failed: HTTP ${langResponse.status}`)
+        itemIdDictMd5.delete(lang)
         continue
       }
+      const responseText = await langResponse.text()
+      const responseJson = JSON.parse(responseText)
       itemIdDict.set(lang, new Map(Object.entries(responseJson).map(([name, id]) => [name, String(id)])))
       itemIdDictMd5.set(lang, md5(responseText))
     }
@@ -93,8 +94,8 @@ const fetchItemIdDict = async () => {
 // acquire dictionary based on give language
 const fetchItemIdDictMd5 = async (lang = 'all') => {
   const response = await fetch('https://api.uigf.org/md5/genshin')
+  if (response.status !== 200) throw new Error(`MD5 fetch failed: HTTP ${response.status}`)
   const responseJson = await response.json()
-  if (response.status !== 200) throw new Error(`MD5 fetch failed: HTTP ${response.status}: ` + (responseJson.detail || 'unknown error'))
   Object.entries(responseJson).forEach(([lang, hash]) => itemIdDictMd5.set(lang, hash))
 }
 
@@ -148,11 +149,14 @@ const getItemId = async (lang, name) => {
   // fetch item id from api.uigf.org if cannot find it from existing item id dictionary
   if (!itemIdDict.has(lang) || !itemIdDict.get(lang).has(name)) {
     const response = await fetch(`https://api.uigf.org/identify/genshin/${name}`)
-    const responseJson = await response.json()
-    if (response.status != 200) {
+    if (response.status !== 200) {
       throw new Error(`Couldn't find the item_id for the ${name}.`)
     }
-    itemIdDict.get(lang).set(name, responseJson.matched[0].item_id.toString())
+    const responseJson = await response.json()
+    const itemId = responseJson.matched[0].item_id.toString()
+    if (!lang) return itemId
+    if (!itemIdDict.has(lang)) itemIdDict.set(lang, new Map())
+    itemIdDict.get(lang).set(name, itemId)
   }
   return itemIdDict.get(lang).get(name)
 }
