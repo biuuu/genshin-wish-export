@@ -179,6 +179,30 @@ const fixUigfJson = (importData) => {
   }
 }
 
+const isValidId = id => typeof id === 'string' && /^[1-9]\d*$/.test(id)
+
+// Keep imported IDs with this account, never in the shared name dictionary.
+const rememberItemIds = (data, list) => {
+  const ids = {}
+  const seen = new Set()
+  for (const { id, name, item_id } of list) {
+    if (!isValidId(id)) continue
+    if (seen.has(id)) {
+      delete ids[id]
+    } else if (isValidId(item_id)) {
+      ids[id] = { name, item_id }
+    }
+    seen.add(id)
+  }
+  if (Object.keys(ids).length) data.uigfItemIds = ids
+}
+
+const getWishItemId = (data, lang, wish) => {
+  const saved = data.uigfItemIds?.[wish[5]]
+  if (isValidId(wish[5]) && saved?.name === wish[1] && isValidId(saved?.item_id)) return saved.item_id
+  return getItemId(lang, wish[1])
+}
+
 const generateUigf30Json = async () => {
   const { dataMap, current } = getData()
   const data = dataMap.get(current)
@@ -209,7 +233,7 @@ const generateUigf30Json = async () => {
         timestamp: new Date(item[0]).getTime(),
         name: item[1],
         item_type: item[2],
-        item_id: await getItemId(uigfLang, item[1]),
+        item_id: await getWishItemId(data, uigfLang, item),
         rank_type: `${item[3]}`,
         id: shouldBeString(item[5]) || '',
         uigf_gacha_type: type
@@ -258,7 +282,7 @@ const generateUigf41Json = async (uigfAllAccounts=true) => {
         const gachaItem = {
           uigf_gacha_type: gachaType,
           gacha_type: shouldBeString(gacha[4]) || gachaType,
-          item_id: await getItemId(uigfLang, gacha[1]),
+          item_id: await getWishItemId(data, uigfLang, gacha),
           // count: null, // optional and not included in stored data
           time: gacha[0],
           timestamp: new Date(gacha[0]).getTime(), // Used to sort list for in-order fakeIds
@@ -329,6 +353,7 @@ const importUgif30Json = async (importData) => {
         item.id 
       ])
     }
+    rememberItemIds(gachaData, importData.list)
     await saveAndBackup(gachaData)
 }
 
@@ -354,6 +379,7 @@ const importUgif41Json = async (importData) => {
         ]
         gachaData.result.get(item.uigf_gacha_type).push(gachaItem)
       }
+      rememberItemIds(gachaData, accountData.list)
       await saveAndBackup(gachaData)
   }
 }

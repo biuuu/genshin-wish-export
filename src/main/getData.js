@@ -422,6 +422,7 @@ const fetchData = async (urlOverride) => {
   const data = { result, time: Date.now(), typeMap, uid: originUid, lang }
   const localData = dataMap.get(originUid)
   const mergedResult = mergeData(localData, data)
+  if (localData?.uigfItemIds) data.uigfItemIds = localData.uigfItemIds
   data.result = mergedResult
   dataMap.set(originUid, data)
   await changeCurrent(originUid)
