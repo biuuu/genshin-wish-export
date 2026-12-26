@@ -245,12 +245,13 @@ const generateUigf41Json = async (uigfAllAccounts=true) => {
     if (!uigfAllAccounts && uid != current) continue
     const uidMatch = uid.match(/^(?<prefix>\d{1,2})\d{8}$/) // match 1 or 2 digits followed by exactly 8 digits
     const uidPrefix = uidMatch.groups.prefix
-    const uigfLang = uigfLangMap.get(data.lang) || uigfLangMap.get(fixLocalMap.get(data.lang))
+    const lang = fixLocalMap.get(data.lang) || uigfRevLangMap.get(data.lang) || data.lang
+    const uigfLang = uigfLangMap.get(lang)
     const fakeId = fakeIdFn()
     const account = {
       uid: uid,
       timezone: ['6'].includes(uidPrefix) ? -5 : ['7'].includes(uidPrefix) ? 1 : 8, // 6(America): TZ=-5, 7(Europe): TZ=1, All others TZ=8
-      lang: uigfRevLangMap.get(data.lang) || data.lang, // ensure long-format for lang
+      lang,
       list: []
     }
     for (const [gachaType, gachaList] of data.result) {
