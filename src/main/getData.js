@@ -44,6 +44,8 @@ const readData = async (force = false) => {
         data.typeMap = new Map(data.typeMap) || defaultTypeMap
         data.result = new Map(data.result)
         if (data.uid) {
+          // Older UIGF 4.1 imports may have stored a numeric UID.
+          data.uid = String(data.uid)
           dataMap.set(data.uid, data)
         }
       } catch (e) {
@@ -51,8 +53,9 @@ const readData = async (force = false) => {
       }
     }
   }
-  if ((!config.current && dataMap.size) || (config.current && dataMap.size && !dataMap.has(config.current))) {
-    await changeCurrent(dataMap.keys().next().value)
+  if (dataMap.size && !dataMap.has(config.current)) {
+    const current = String(config.current)
+    await changeCurrent(dataMap.has(current) ? current : dataMap.keys().next().value)
   }
 }
 
