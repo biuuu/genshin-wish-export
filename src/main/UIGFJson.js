@@ -146,6 +146,7 @@ const saveLookupTable = async () => {
 
 // get item id
 const getItemId = async (lang, name) => {
+  await initLookupTable()
   // fetch item id from api.uigf.org if cannot find it from existing item id dictionary
   if (!itemIdDict.has(lang) || !itemIdDict.get(lang).has(name)) {
     const response = await fetch(`https://api.uigf.org/identify/genshin/${name}`)
@@ -310,9 +311,8 @@ const generateUigf41Json = async (uigfAllAccounts=true) => {
 }
 
 const start = async (uigfVersion, uigfAllAccounts=true) => {
-  await initLookupTable()
   const result = uigfVersion === "3.0" ? await generateUigf30Json() : await generateUigf41Json(uigfAllAccounts)
-  await saveLookupTable()
+  if (itemIdDict.size > 0) await saveLookupTable()
   const uid = uigfVersion === '3.0' ? result.info.uid : result.hk4e[0].uid
   const numAccounts = uigfVersion === '3.0' ? 1 : result.hk4e.length
   const uigfFileName = `UIGF_v${uigfVersion}` + (numAccounts > 1 ? '' : `_${uid}`) + `_${getTimeString()}.json`
