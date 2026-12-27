@@ -77,6 +77,15 @@ const compareList = (b, a) => {
 const mergeList = (a, b) => {
   if (!a || !a.length) return b || []
   if (!b || !b.length) return a
+  // A partial history can overlap anywhere, not just at the first fetched wish.
+  const hasOrderedIds = list => list.every((item, i) =>
+    typeof item[5] === 'string' && /^[1-9]\d*$/.test(item[5]) && (!i || BigInt(item[5]) > BigInt(list[i - 1][5])))
+  if (hasOrderedIds(a) && hasOrderedIds(b)) {
+    const byId = new Map(b.map(item => [item[5], item]))
+    for (const item of a) byId.set(item[5], item)
+    return [...byId.values()].sort((x, y) => Number(BigInt(x[5]) - BigInt(y[5])))
+  }
+
   const minA = new Date(a[0][0]).getTime()
   const idA = a[0][5]
   let pos = b.length
