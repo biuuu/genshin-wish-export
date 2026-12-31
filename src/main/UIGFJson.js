@@ -218,7 +218,7 @@ const generateUigf30Json = async () => {
   const result = {
     info: {
       uid: data.uid,
-      lang: data.lang,
+      lang: data.lang || undefined,
       export_time: formatDate(new Date()),
       export_timestamp: Math.round(Date.now() / 1000),
       export_app: 'genshin-wish-export',
@@ -280,7 +280,7 @@ const generateUigf41Json = async (uigfAllAccounts=true) => {
     const account = {
       uid: uid,
       timezone: ['6'].includes(uidPrefix) ? -5 : ['7'].includes(uidPrefix) ? 1 : 8, // 6(America): TZ=-5, 7(Europe): TZ=1, All others TZ=8
-      lang,
+      lang: lang || undefined,
       list: []
     }
     for (const [gachaType, gachaList] of data.result) {
@@ -338,55 +338,30 @@ const saveAndBackup = async (data) => {
   await changeCurrent(data.uid)
 }
 
-const importUgif30Json = async (importData) => {
-    const gachaData = {
-      result: new Map(),
-      time: Date.now(),
-      typeMap: getItemTypeNameMap(importData.info.lang),
-      uid: importData.info.uid,
-      lang: importData.info.lang
+// The UI language is only a fallback for banner labels. Keep the original
+// item language unknown when the file doesn't specify it.
+const prepareUigfAccount = ({ uid, lang = '', list }) => {
+  const typeMap = getItemTypeNameMap(lang || config.lang)
+  const result = new Map()
+  typeMap.forEach((_, key) => result.set(key, []))
+  list.sort((a, b) => Number(BigInt(a.id) - BigInt(b.id)))
+  for (const item of list) {
+    if (!item.name?.trim() || !item.item_type?.trim() || !['3', '4', '5'].includes(item.rank_type)) {
+      throw new Error('UIGF import requires a name, item type and rank (3, 4 or 5) for each wish.')
     }
-    gachaData.typeMap.forEach((_, k) => gachaData.result.set(k, []))
-    importData.list.sort((a, b) => parseInt(BigInt(a.id) - BigInt(b.id)))
-    for (const item of importData.list) {
-      gachaData.result.get(item.uigf_gacha_type).push([
-        item.time,
-        item.name,
-        item.item_type,
-        parseInt(item.rank_type),
-        item.gacha_type,
-        item.id 
-      ])
-    }
-    rememberItemIds(gachaData, importData.list)
-    await saveAndBackup(gachaData)
-}
-
-const importUgif41Json = async (importData) => {
-  for (const accountData of importData.hk4e) {
-      const gachaData = {
-        result: new Map(),
-        time: Date.now(),
-        typeMap: getItemTypeNameMap(accountData.lang),
-        uid: String(accountData.uid),
-        lang: accountData.lang
-      }
-      gachaData.typeMap.forEach((_, k) => gachaData.result.set(k, []))
-      accountData.list.sort((itemA, itemB) => parseInt(BigInt(itemA.id) - BigInt(itemB.id)))
-      for (const item of accountData.list) {
-        const gachaItem = [
-          item.time,
-          item.name,
-          item.item_type,
-          parseInt(item.rank_type),
-          item.gacha_type,
-          item.id
-        ]
-        gachaData.result.get(item.uigf_gacha_type).push(gachaItem)
-      }
-      rememberItemIds(gachaData, accountData.list)
-      await saveAndBackup(gachaData)
+    result.get(item.uigf_gacha_type).push([
+      item.time,
+      item.name,
+      item.item_type,
+      Number(item.rank_type),
+      item.gacha_type,
+      item.id
+    ])
   }
+
+  const data = { uid: String(uid), lang, time: Date.now(), typeMap, result }
+  rememberItemIds(data, list)
+  return data
 }
 
 const importJson = async () => {
@@ -409,12 +384,22 @@ const importJson = async () => {
       // try to fix imported data when possible
       fixUigfJson(importData)
       // then validate imported data using schema
+      let accounts
       if (validateUigf30Json(importData)) {
-        await importUgif30Json(importData)
-      } else if (validateUigf41Json(importData)) {
-        await importUgif41Json(importData)
+        accounts = [{ ...importData.info, list: importData.list }]
+      } else if (validateUigf41Json(importData) && importData.hk4e) {
+        accounts = importData.hk4e
       } else {
         throw new Error(`JSON format error`)
+      }
+
+      // Check every account before replacing any local history.
+      const records = accounts.map(prepareUigfAccount)
+      if (new Set(records.map(record => record.uid)).size !== records.length) {
+        throw new Error('The UIGF file contains more than one entry for the same UID.')
+      }
+      for (const record of records) {
+        await saveAndBackup(record)
       }
     }
   } else {
