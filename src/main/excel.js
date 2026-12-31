@@ -21,7 +21,22 @@ function getTimeString() {
   return `${YYYY}${MM}${DD}_${HH}${mm}${ss}`;
 }
 
-const start = async () => {
+const addRawSheet = (workbook, data) => {
+  const sheet = workbook.addWorksheet('rawData', {views: [{state: 'frozen', ySplit: 1}]})
+  const keys = ['uigf_gacha_type', 'gacha_type', 'id', 'item_id', 'item_type', 'lang', 'name', 'rank_type', 'time', 'uid']
+  sheet.columns = keys.map(key => ({ header: key, key, width: 22 }))
+  for (const [type, logs] of data.result) {
+    for (const [time, name, itemType, rank, gachaType, id] of logs) {
+      // Only imported wishes may have a saved item ID. Keep Excel export offline.
+      const saved = data.uigfItemIds?.[id]
+      const itemId = saved?.name === name && /^[1-9]\d*$/.test(id) && /^[1-9]\d*$/.test(saved.item_id)
+        ? saved.item_id : ''
+      sheet.addRow([type, gachaType || type, id || '', itemId, itemType, data.lang, name, rank, time, data.uid])
+    }
+  }
+}
+
+const start = async (includeRaw) => {
   const { header, customFont, filePrefix, fileType, wish2 } = i18n.excel
   const { dataMap, current } = await getData()
   const data = dataMap.get(current)
@@ -112,9 +127,10 @@ const start = async () => {
     })
   }
 
+  if (includeRaw) addRawSheet(workbook, data)
   const buffer = await workbook.xlsx.writeBuffer()
   const filePath = dialog.showSaveDialogSync({
-    defaultPath: path.join(app.getPath('downloads'), `${filePrefix}_${getTimeString()}`),
+    defaultPath: path.join(app.getPath('downloads'), `${filePrefix}_${getTimeString()}${includeRaw ? '_rawData' : ''}`),
     filters: [
       { name: fileType, extensions: ['xlsx'] }
     ]
@@ -125,6 +141,6 @@ const start = async () => {
   }
 }
 
-ipcMain.handle('SAVE_EXCEL', async () => {
-  await start()
+ipcMain.handle('SAVE_EXCEL', async (event, includeRaw) => {
+  await start(includeRaw === true)
 })
