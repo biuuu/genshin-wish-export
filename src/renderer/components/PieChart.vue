@@ -5,7 +5,7 @@
 </template>
 
 <script setup>
-import { reactive, computed, ref, onMounted, onUpdated } from "vue";
+import { ref, onMounted, onUpdated, onBeforeUnmount } from "vue";
 import { use, init } from "echarts/core";
 import {
   TitleComponent,
@@ -121,5 +121,11 @@ onUpdated(() => {
 onMounted(() => {
   updateChart();
   window.addEventListener("resize", updateChart);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener("resize", updateChart);
+  updateChart.cancel();
+  pieChart?.dispose();
 });
 </script>
