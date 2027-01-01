@@ -129,6 +129,38 @@ const mergeData = (local, origin) => {
   return origin.result
 }
 
+const cloudLogPaths = userPath => ['NativeSDK.log', 'MiHoYoSDK.log'].map(name =>
+  path.join(userPath, 'AppData/Local/miHoYo/GenshinImpactCloudGame/config/logs', name)
+)
+
+const readCloudUrl = async (userPath) => {
+  let readError
+  for (const logPath of cloudLogPaths(userPath)) {
+    let cacheText
+    try {
+      cacheText = await fs.readFile(logPath, 'utf8')
+    } catch (e) {
+      // Clients may have only one of the two log files.
+      if (e.code !== 'ENOENT') readError = e
+      continue
+    }
+
+    const urls = cacheText.match(/https:\/\/[^\s"'<>\\,)\]}]+/g) || []
+    for (let i = urls.length - 1; i >= 0; i--) {
+      const url = urls[i]
+      try {
+        const { searchParams } = new URL(fixAuthkey(url))
+        if (searchParams.get('auth_appid') === 'webview_gacha' &&
+            searchParams.get('authkey') &&
+            /^hk4e_\w+$/.test(searchParams.get('game_biz') || '')) {
+          return url
+        }
+      } catch (e) {}
+    }
+  }
+  if (readError) throw readError
+}
+
 const detectGameType = async (userPath) => {
   let list = []
   const lang = app.getLocale()
@@ -150,10 +182,13 @@ const detectGameType = async (userPath) => {
   } else if (lang !== 'zh-CN') {
     list.reverse()
   }
-  try {
-    await fs.access(path.join(userPath, '/AppData/Local/', 'miHoYo/GenshinImpactCloudGame/config/logs/MiHoYoSDK.log'), fs.constants.F_OK)
-    list.push('cloud')
-  } catch (e) {}
+  for (const logPath of cloudLogPaths(userPath)) {
+    try {
+      await fs.access(logPath, fs.constants.F_OK)
+      list.push('cloud')
+      break
+    } catch (e) {}
+  }
   return list
 }
 
@@ -174,11 +209,7 @@ const readLog = async () => {
     }
     const promises = gameNames.map(async name => {
       if (name === 'cloud') {
-        const cacheText = await fs.readFile(path.join(userPath, '/AppData/Local/', 'miHoYo/GenshinImpactCloudGame/config/logs/MiHoYoSDK.log'), 'utf8')
-        const urlMch = cacheText.match(/https.+?auth_appid=webview_gacha.+?authkey=.+?game_biz=hk4e_\w+/g)
-        if (urlMch) {
-          return urlMch[urlMch.length - 1]
-        }
+        return await readCloudUrl(userPath)
       } else {
         const logText = await fs.readFile(`${userPath}/AppData/LocalLow/miHoYo/${name}/output_log.txt`, 'utf8')
         const gamePathMch = logText.match(/\w:\/.+(GenshinImpact_Data|YuanShen_Data)/)
@@ -380,7 +411,8 @@ const tryRequest = async (url, retry = false) => {
 }
 
 const getUrl = async () => {
-  let url = await readLog()
+  const url = await readLog()
+  if (!url) return false
   await tryRequest(url)
   return url
 }
